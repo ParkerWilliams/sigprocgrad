@@ -22,6 +22,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import random
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -54,6 +56,51 @@ __all__ = ["train", "Bundle", "load_bundle"]
 # --------------------------------------------------------------------------
 
 
+def _atomic_torch_save(obj: dict, path: Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("wb") as fh:
+        torch.save(obj, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+    return path
+
+
+def _atomic_write_text(text: str, path: Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+    return path
+
+
+def _capture_rng_state(batcher: "Batcher") -> dict:
+    state: dict = {
+        "python": random.getstate(),
+        "numpy_global": np.random.get_state(),
+        "batcher_bitgen": batcher.rng.bit_generator.state,
+        "torch_cpu": torch.get_rng_state(),
+    }
+    if torch.cuda.is_available():
+        state["torch_cuda"] = torch.cuda.get_rng_state_all()
+    return state
+
+
+def _restore_rng_state(rng_state: dict, batcher: "Batcher") -> None:
+    random.setstate(rng_state["python"])
+    np.random.set_state(rng_state["numpy_global"])
+    batcher.rng.bit_generator.state = rng_state["batcher_bitgen"]
+    torch.set_rng_state(rng_state["torch_cpu"])
+    if torch.cuda.is_available() and "torch_cuda" in rng_state:
+        torch.cuda.set_rng_state_all(rng_state["torch_cuda"])
+
+
 class Bundle:
     """Trained modules plus the geometry constants the walk needs."""
 
@@ -83,9 +130,7 @@ class Bundle:
         return self
 
     def save(self, path: Path) -> Path:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(
+        return _atomic_torch_save(
             {
                 "state": {k: m.state_dict() for k, m in self.modules().items()},
                 "sigma_lat": self.sigma_lat,
@@ -96,7 +141,6 @@ class Bundle:
             },
             path,
         )
-        return path
 
 
 def load_bundle(path: Path, device: str = "cpu", cfg: AECfg = AE) -> Bundle:
@@ -265,7 +309,7 @@ def quick_eval(bundle: Bundle, batcher: Batcher, n: int = 1024, n_cand: int = 10
     mask = batch["mask"]
     slot_mse = (((picked - batch["slots"]) ** 2) * mask).sum() / mask.sum()
 
-    edits = batcher.sample_edits(n_cand)
+    edits = batcher.sample_edits(min(n_cand, batcher.c.n_edits))
     z_a = bundle.encoder(edits["ids_a"]).float()
     z_b = bundle.encoder(edits["ids_b"]).float()
     pred = bundle.predictor(z_a, edits["edit"])
@@ -307,6 +351,9 @@ def train(
     amp: bool = True,
     lambda_vic: float | None = None,
     w_displacement: float = 0.5,
+    resume_path: Path | None = None,
+    save_every: int | None = None,
+    stop_after_step: int | None = None,
 ) -> Bundle:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     steps = steps or cfg.steps
@@ -316,6 +363,7 @@ def train(
     lam_vic = cfg.lambda_vic if lambda_vic is None else lambda_vic
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    save_every = save_every or eval_every
 
     torch.manual_seed(seed)
     corpus = load_corpus(corpus_dir)
@@ -336,12 +384,85 @@ def train(
     train_pool = corpus.train_idx
     history: list[dict] = []
     best_top1, best_path = -1.0, out_dir / "best.pt"
+    resume_out = out_dir / "resume.pt"
+    start_step = 0
+    prior_wall = 0.0
+
+    train_cfg_record = {
+        "cfg": asdict(cfg),
+        "steps": steps,
+        "batch_programs": n_prog,
+        "batch_edits": n_edit,
+        "pointwise": pointwise,
+        "lambda_edit": lambda_edit,
+        "lambda_vic": lam_vic,
+        "w_displacement": w_displacement,
+        "seed": seed,
+        "amp": use_amp,
+        "warmup_steps": warmup_steps,
+        "recalib_every": recalib_every,
+        "corpus_dir": str(corpus_dir),
+    }
+
+    if resume_path is not None:
+        ckpt = torch.load(Path(resume_path), map_location=device, weights_only=False)
+        saved_cfg = ckpt.get("train_cfg", {})
+        for key in ("steps", "batch_programs", "batch_edits", "pointwise", "lambda_edit", "lambda_vic", "w_displacement"):
+            if key in saved_cfg and saved_cfg[key] != train_cfg_record[key]:
+                raise ValueError(
+                    f"resume config mismatch on {key!r}: checkpoint has {saved_cfg[key]!r}, "
+                    f"requested {train_cfg_record[key]!r}"
+                )
+        for name, module in bundle.modules().items():
+            module.load_state_dict(ckpt["state"][name])
+        ema.load_state_dict(ckpt["ema_state"])
+        opt.load_state_dict(ckpt["optimizer_state"])
+        bundle.sigma_lat = float(ckpt["sigma_lat"])
+        bundle.median_nn = float(ckpt["median_nn"])
+        bundle.median_inter = float(ckpt["median_inter"])
+        best_top1 = float(ckpt["best_top1"])
+        history = list(ckpt["history"])
+        start_step = int(ckpt["next_step"])
+        prior_wall = float(ckpt.get("elapsed_wall_s", 0.0))
+        _restore_rng_state(ckpt["rng_state"], batcher)
+        print(f"resumed from {resume_path} at step {start_step}/{steps}", flush=True)
+
     t0 = time.time()
+
+    def _save_resume(next_step: int) -> None:
+        _atomic_torch_save(
+            {
+                "format_version": 1,
+                "next_step": next_step,
+                "state": {k: m.state_dict() for k, m in bundle.modules().items()},
+                "ema_state": ema.state_dict(),
+                "optimizer_state": opt.state_dict(),
+                "scheduler_state": {
+                    "type": "cosine_analytic",
+                    "lr": cfg.lr,
+                    "lr_final": cfg.lr_final,
+                    "total_steps": steps,
+                    "next_step": next_step,
+                },
+                "rng_state": _capture_rng_state(batcher),
+                "sigma_lat": bundle.sigma_lat,
+                "median_nn": bundle.median_nn,
+                "median_inter": bundle.median_inter,
+                "best_top1": best_top1,
+                "history": history,
+                "elapsed_wall_s": prior_wall + (time.time() - t0),
+                "train_cfg": train_cfg_record,
+                "cfg": asdict(cfg),
+            },
+            resume_out,
+        )
+        _atomic_write_text(json.dumps(history, indent=1), out_dir / "history.json")
 
     for m in bundle.modules().values():
         m.train()
 
-    for step in range(steps):
+    interrupted = False
+    for step in range(start_step, steps):
         lr = cfg.lr_final + 0.5 * (cfg.lr - cfg.lr_final) * (
             1.0 + math.cos(math.pi * step / max(1, steps))
         )
@@ -412,7 +533,7 @@ def train(
                 "z_std_mean": stats_vic["z_std_mean"],
                 "edit_abs": stats_edit["edit_abs"],
                 "edit_disp": stats_edit["edit_disp"],
-                "elapsed_s": time.time() - t0,
+                "elapsed_s": prior_wall + (time.time() - t0),
             }
             history.append(row)
             print(
@@ -433,6 +554,17 @@ def train(
                 bundle.meta = {"step": step, **ev, "pointwise": pointwise}
                 bundle.save(best_path)
 
+        if (step + 1) % save_every == 0 or (stop_after_step is not None and (step + 1) >= stop_after_step):
+            _save_resume(step + 1)
+
+        if stop_after_step is not None and (step + 1) >= stop_after_step:
+            interrupted = True
+            print(f"stopped at step {step + 1}/{steps} -> {resume_out}", flush=True)
+            break
+
+    if interrupted:
+        return bundle
+
     if bundle.sigma_lat == 0.0:
         bundle.sigma_lat, bundle.median_nn, bundle.median_inter = calibrate_sigma(
             bundle.encoder, batcher, train_pool, cfg
@@ -443,15 +575,15 @@ def train(
         "lambda_edit": lambda_edit,
         "lambda_vic": lam_vic,
         "w_displacement": w_displacement,
-        "wall_seconds": time.time() - t0,
+        "wall_seconds": prior_wall + (time.time() - t0),
         "device": device,
         "amp": use_amp,
         "seed": seed,
         **quick_eval(bundle, batcher),
     }
     bundle.save(out_dir / "final.pt")
-    (out_dir / "history.json").write_text(json.dumps(history, indent=1))
-    print(f"done in {(time.time() - t0) / 60:.1f} min -> {out_dir}")
+    _save_resume(steps)
+    print(f"done in {(prior_wall + time.time() - t0) / 60:.1f} min -> {out_dir}")
     return bundle
 
 
@@ -504,6 +636,8 @@ def main() -> None:
     ap.add_argument("--no-amp", action="store_true")
     ap.add_argument("--lambda-vic", type=float, default=None)
     ap.add_argument("--w-disp", type=float, default=0.5)
+    ap.add_argument("--resume", type=Path, default=None, help="resume training from an atomic resume.pt checkpoint")
+    ap.add_argument("--save-every", type=int, default=None, help="checkpoint resume.pt every N steps (default: eval_every)")
     args = ap.parse_args()
 
     if args.smoke:
@@ -522,6 +656,8 @@ def main() -> None:
             amp=not args.no_amp,
             lambda_vic=args.lambda_vic,
             w_displacement=args.w_disp,
+            resume_path=args.resume,
+            save_every=args.save_every,
         )
     else:
         out = args.out or Path("runs/ae" + ("_pointwise" if args.pointwise else ""))
@@ -537,6 +673,8 @@ def main() -> None:
             amp=not args.no_amp,
             lambda_vic=args.lambda_vic,
             w_displacement=args.w_disp,
+            resume_path=args.resume,
+            save_every=args.save_every,
         )
     plot_history(out / "history.json", Path("runs/figures") / f"{out.name}_curves.png")
     print(json.dumps(bundle.meta, indent=2))

@@ -1,0 +1,83 @@
+{
+  "opt_b3_bm_gap_median": -1.3396719875612106,
+  "roundtrip_of_optimal_solutions": {
+    "ae_main_10k": {
+      "probe_readout_of_E_opt_median_gap_db": 53.23846874066982,
+      "probe_readout_of_E_opt_p90_gap_db": 71.13629049935051,
+      "probe_f0_err_median_norm": 0.0443822794127553,
+      "decoder_D_of_E_opt_median_gap_db": 54.529486549008624,
+      "decoder_D_of_E_opt_p90_gap_db": 62.76130531631034,
+      "decoder_D_of_E_opt_valid": 1.0,
+      "decoder_f0_err_median_norm": 0.06130826152699548
+    },
+    "ae_killed_10k": {
+      "probe_readout_of_E_opt_median_gap_db": 54.45725620383571,
+      "probe_readout_of_E_opt_p90_gap_db": 69.63445982187847,
+      "probe_f0_err_median_norm": 0.04712844233337743,
+      "decoder_D_of_E_opt_median_gap_db": 43.11423132337279,
+      "decoder_D_of_E_opt_p90_gap_db": 68.21483060228948,
+      "decoder_D_of_E_opt_valid": 0.9,
+      "decoder_f0_err_median_norm": 0.0484536635032069
+    },
+    "ab_noDisp_vic0.1_1.2k": {
+      "probe_readout_of_E_opt_median_gap_db": 24.219128146267487,
+      "probe_readout_of_E_opt_p90_gap_db": 52.577661632556634,
+      "probe_f0_err_median_norm": 0.037442674473144255,
+      "decoder_D_of_E_opt_median_gap_db": 47.29127937393633,
+      "decoder_D_of_E_opt_p90_gap_db": 63.707935482340304,
+      "decoder_D_of_E_opt_valid": 1.0,
+      "decoder_f0_err_median_norm": 0.030676929262268948
+    },
+    "ae_traj_noDisp_1.5k": {
+      "probe_readout_of_E_opt_median_gap_db": 24.55958993055966,
+      "probe_readout_of_E_opt_p90_gap_db": 55.00975612356736,
+      "probe_f0_err_median_norm": 0.03171998241927332,
+      "decoder_D_of_E_opt_median_gap_db": 57.17825294134381,
+      "decoder_D_of_E_opt_p90_gap_db": 67.42456795706129,
+      "decoder_D_of_E_opt_valid": 0.95,
+      "decoder_f0_err_median_norm": 0.027602713707679083
+    }
+  },
+  "ae_main_jitter_sweep": {
+    "0.013": {
+      "diff_gap_median_db": 20.266274827685315,
+      "frac_le_3db": 0.0,
+      "top_pairs": {
+        "comb_notch+comb_notch": 20
+      }
+    },
+    "0.25": {
+      "diff_gap_median_db": 21.370348401877074,
+      "frac_le_3db": 0.0,
+      "top_pairs": {
+        "comb_notch+comb_notch": 7,
+        "bandstop+comb_notch": 4,
+        "band_mask+comb_notch": 3,
+        "band_mask+bandstop": 2,
+        "gauss_smooth+comb_notch": 2
+      }
+    },
+    "0.5": {
+      "diff_gap_median_db": 20.841507169642377,
+      "frac_le_3db": 0.0,
+      "top_pairs": {
+        "comb_notch+comb_notch": 7,
+        "gauss_smooth+comb_notch": 2,
+        "band_mask+comb_notch": 1,
+        "band_mask+bandpass": 1,
+        "resonator+comb_notch": 1
+      }
+    },
+    "1.0": {
+      "diff_gap_median_db": 21.260835211272322,
+      "frac_le_3db": 0.05,
+      "top_pairs": {
+        "comb_notch+comb_notch": 3,
+        "band_mask+comb_notch": 2,
+        "highpass+comb_notch": 2,
+        "bandpass+comb_notch": 2,
+        "band_mask+bandpass": 2
+      }
+    }
+  }
+}

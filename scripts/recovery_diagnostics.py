@@ -1662,6 +1662,7 @@ def run_learned_z_walk(
     labels = []
     valid_checks = 0
     total_checks = 0
+    valid_node_checks = 0
     fam_agree_checks = 0
     probe_vs_dec_maes = []
     grad_n1, grad_n2 = [], []
@@ -1723,7 +1724,7 @@ def run_learned_z_walk(
         verif_valid_any = np.zeros(b, dtype=bool)
 
         def _do_verify(z_snap: torch.Tensor, step_idx: int, record_init: bool = False) -> None:
-            nonlocal valid_checks, total_checks, fam_agree_checks
+            nonlocal valid_checks, total_checks, valid_node_checks, fam_agree_checks
             with torch.no_grad():
                 ids_dec = bundle.decoder.greedy(z_snap.reshape(b * n_nodes, -1), use_cache=True).cpu().numpy()
                 p_logits_all, p_slots_all = bundle.probes(z_snap.reshape(b * n_nodes, -1))
@@ -1750,6 +1751,7 @@ def run_learned_z_walk(
                             continue
                         raise
                     srcs.append(src)
+                    valid_node_checks += 1
                     if prog.fid == int(p_fids[flat_i]):
                         fam_agree_checks += 1
                         mae = float(np.mean(np.abs(prog.norm() - p_slots_np[flat_i, prog.fid, : prog.family.n_slots])))
@@ -1929,7 +1931,7 @@ def run_learned_z_walk(
         "diff_exec_gap_db": dist_stats(all_diff_gaps),
         "per_episode_best_diff_gap_db": dist_stats(per_ep_best_diff),
         "decode_valid_check_rate": valid_checks / max(1, total_checks),
-        "probe_vs_decoder_family_agree_rate": fam_agree_checks / max(1, valid_checks * n_nodes),
+        "probe_vs_decoder_family_agree_rate": fam_agree_checks / max(1, valid_node_checks),
         "probe_vs_decoder_slot_mae_median": float(np.median(probe_vs_dec_maes)) if probe_vs_dec_maes else None,
         "decoded_program_changed_rate": float(np.mean(decoded_prog_changes)),
         "final_decoded_program_changed_rate": float(np.mean(final_decoded_prog_changes)),
