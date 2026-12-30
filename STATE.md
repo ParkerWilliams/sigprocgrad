@@ -1,0 +1,65 @@
+# SIGPROCGRAD / CARRIER — Recovery State (`STATE.md`)
+
+**Date:** 2026-12-30  
+**Base commit (prior to recovery):** `af43972` (`main`)  
+**Recovery branch:** `recovery/two-node-diagnostics` (also merged to `main` per user instruction)  
+**Host:** `herdr-do` (2 vCPU, 3.8 GB RAM + 4 GB swap, CPU-only; `$0 API / $0 GPU` spent)  
+**Frozen test set (`runs/episodes/test.npz`):** **UNTOUCHED** (existence and file size verified only; zero episodes opened or evaluated).
+
+---
+
+## 1. Verified Artifact & Checkpoint Inventory (`runs/`, gitignored)
+
+All migrated artifacts from the August 2026 Windows checkout were preserved intact (zero checkpoints overwritten).
+
+### Data splits
+- **Corpus (`runs/corpus/`):** `149,929` unique rendered programs (`139,933` train / `4,997` val / `4,999` held-out), `450,000` edit triples (`60.1%` nudge / `20.0%` set / `19.9%` switch), `max_source_bytes = 433 <= 447`.
+- **Episodes (`runs/episodes/`):**
+  - `walk-dev.npz`: `200` episodes (seeds `0–199`), matches Linux regeneration to `max|Δx| = 1.64e-13` (Windows MSVC vs glibc `sin()` ULP) and `max|Δoracle| = 3.91e-14 dB`.
+  - `test.npz` (`25,072,005` bytes) and `test_oracle.json` (`6,338` bytes): present, untouched.
+
+### Checkpoints (20 `.pt` files total; **0** `--pointwise` B5 checkpoints exist)
+Every `.pt` file in `runs/` was inspected via `torch.load(..., map_location="cpu")`:
+
+| Checkpoint | SHA256 (12) | Step | `pointwise` | `l_vic` | `w_disp` | `sigma_lat` | `med_inter` | `val_rank` | `val_slot_mse` | `val_edit_dir` | `val_top1` |
+|---|---|---:|:---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `runs/ae/best.pt` | `6083470fa713` | **9,999** | False | 0.1* | 0.5* | 0.0131 | 4.014 | 9.42 | 0.0157 | 0.635 | 0.326 |
+| `runs/_killed_ae_step10500/best.pt` | `8117a9c563be` | **9,999** | False | 0.1* | 0.5* | 0.0132 | 4.039 | 9.31 | **0.0085** | 0.624 | 0.310 |
+| `runs/ab_noDisp_vic0.1/final.pt` | `b597af79c0fe` | 1,199 | False | 0.1 | 0.0 | 0.4483 | 9.428 | **49.29** | **0.0043** | 0.016 | 0.058 |
+| `runs/ae_traj/final.pt` | `2fea16149417` | 1,499 | False | 0.1* | 0.0* | 0.5756 | 10.387 | 53.08† | **0.0043** | 0.014 | 0.155 |
+| `runs/ab_disp0.25_vic1.0/final.pt` | `0535244d0c23` | 1,199 | False | 1.0 | 0.25 | 0.0120 | 4.671 | 19.51 | 0.0403 | 0.172 | 0.032 |
+| `runs/ab_disp_vic0.1/final.pt` | `c573f9fec3bd` | 1,199 | False | 0.1 | 0.5 | 0.0150 | 4.527 | 7.11 | 0.0242 | 0.212 | 0.026 |
+| `runs/ab_disp_vic1.0/final.pt` | `048b003f3b8c` | 1,199 | False | 1.0 | 0.5 | 0.0083 | 4.046 | 10.81 | 0.0381 | 0.185 | 0.031 |
+| `runs/ab_disp_vic4.0/final.pt` | `b2f17a2ae6d3` | 1,199 | False | 4.0 | 0.5 | 0.0028 | 3.728 | 7.87 | 0.0825 | 0.188 | 0.007 |
+
+*\*Inferred from `runs/train_main.log` / `notes/decisions.md` D13 (not recorded in `best.pt` meta dict). †Measured in Part B.*  
+*Additional smoke/timing checkpoints present: `ae_smoke/{best,final}.pt` (step 59), `ae_timing/{best,final}.pt` (step 119), `ae_traj2/{best,final}.pt` (step 1199, `w_disp=0.5`), plus matching `best.pt` siblings.*
+
+### Reconciliation vs August Handoff (`notes/handoff.md`)
+1. **No newer local training runs exist** beyond `runs/train_main.log` (stopped at step 12,800 on 2026-08-03) and a 100-step aborted start in `runs/train_main_disp0.25.log`.
+2. **Important correction to handoff:** `runs/ae/best.pt` is actually from **step 9,999** (not step 12,000), because `val_edit_top1` peaked at `0.326` at step 9,999 and dipped to `0.295` at step 11,999; the run was stopped at step 12,800 before saving `final.pt`.
+3. **Hidden comparison checkpoint:** `runs/_killed_ae_step10500/best.pt` (also step 9,999) had nearly **2× lower `val_slot_mse` (`0.0085` vs `0.0157`)** because it did not collapse `lowpass.roll` and `comb_notch.n_harm`.
+4. **No true B5 (`--pointwise`, `lambda_edit=0`) checkpoint exists locally.** `runs/ab_noDisp_vic0.1/final.pt` and `runs/ae_traj/final.pt` have `w_disp = 0` (absolute cosine edit loss only, `edit_dir ≈ 0.015`) and serve as high-rank, zero-edit-direction controls.
+
+---
+
+## 2. Current Milestone & Code Health Status
+
+| Milestone / Subsystem | Status | Key Evidence |
+|---|---|---|
+| **M0** (Signals, SI-SNR, Oracle) | **PASS** (verified) | `120/120` pytest passing; oracle matches frozen cache to `3.9e-14 dB`. |
+| **M1** (Grammar, Render, Executors, Attenuation Budget) | **PASS** (verified) | Parity `9.53e-15` rel; seam FD p95 `6.44e-6` (node 1) & `3.17e-5` (node 2); B3 1-node `23.84 dB` vs 2-node `-1.38 dB` (20/20 solved); commutativity `7.11e-15 dB`. |
+| **M2** (Autoencoder) | **BLOCKED — DIAGNOSED** | **No checkpoint passes G2, G4, G5, G6, G7, G8.** Primary functional blocker is **coarse decoder/encoder slot precision** (`G2 @ 1% = 0.016–0.094`, `f0_err = 0.03–0.06` norm → `D(E(opt))` destroys `-1.34 dB` to `+43–57 dB`). Low rank (`9.3`) is *not* the bottleneck: low-rank `ae_main_10k` beats high-rank `noDisp` (`48–53`) on local edit-to-literal fidelity (`r = 0.74` vs `-0.16`). |
+| **M3** (Two-node Walk) | **ISOLATED — 3 SEPARATE MECHANISMS** | (1) **Direct/semantic controls PASS** (`-0.83 dB` direct, `+1.68 dB` R⁶⁴ switching with warmup) once `band_mask` avoids `tanh` saturation. (2) **Learned-`z` fixed-family probe gradient path PASSES** (`+0.67` to `+2.22 dB` in `probe_hard` when started on-family), **but `TextDecoder` adds a `+10–15 dB` decoder gap** (`12.6–17.0 dB` literal). (3) **Learned-`z` family switching FAILS** (`20.5–52.6 dB` in `ae_main`/`ae_killed`; `10.1 dB` in `ab_noDisp` probe) due to unsupervised off-family probe rows (D12), tiny `sigma_lat` jitter (`0.013`) causing `comb_notch+comb_notch` symmetry collapse, and `tanh` plateaus. |
+| **M4** (Test-set evaluation) | **NOT RUN (HELD)** | Frozen `test` set remains untouched pending fix & Decision Brief sign-off. |
+
+---
+
+## 3. Code Improvements Landed on Recovery Branch
+
+1. **`carrier/signals.py`:** Fixed `load_episode_set` O(N²) ZIP re-decompression bug (`0.18s` vs `30s+`/2 GB OOM).
+2. **`carrier/models/decoder.py` + `carrier/tests/test_decoder_cache.py`:** Added bit-exact per-layer KV-cache to `TextDecoder.greedy` (`17.3×` CPU speedup, verified bit-identical to uncached loop).
+3. **`carrier/train_ae.py` + `carrier/tests/test_train_resume.py`:** Implemented atomic checkpointing (`tmp` + `fsync` + `os.replace`) and full `--resume` support (model, EMA, optimizer, analytic scheduler, Python/NumPy/Batcher/Torch RNG, step, config mismatch guard) + capped `quick_eval` edit candidates to `min(n_cand, n_edits)`. Verified bit-exact interrupted-vs-uninterrupted equivalence at smoke scale.
+4. **`scripts/recovery_diagnostics.py`:** Reproducible, resume-safe Part A / B / C diagnostic suite.
+
+See [reports/recovery.md](reports/recovery.md) for full evidence tables and the Decision Brief, and [RUNBOOK.md](RUNBOOK.md) for exact reproduction commands.
