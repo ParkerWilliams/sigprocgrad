@@ -125,23 +125,35 @@ def save_episode_set(episodes: list[Episode], path: Path) -> Path:
 
 
 def load_episode_set(path: Path) -> list[Episode]:
-    d = np.load(Path(path))
+    with np.load(Path(path)) as d:
+        seeds = d["seed"]
+        xs = d["x"]
+        ss = d["s"]
+        a_cs = d["a_c"]
+        f_cs = d["f_c"]
+        phi_cs = d["phi_c"]
+        a_ss = d["a_s"]
+        f_ss = d["f_s"]
+        phi_ss = d["phi_s"]
+        sigmas = d["sigma"]
+        csr_dbs = d["csr_db"]
+        raw_dbs = d["raw_si_snr_db"]
     out = []
-    for i in range(len(d["seed"])):
+    for i in range(len(seeds)):
         out.append(
             Episode(
-                seed=int(d["seed"][i]),
-                x=d["x"][i],
-                s=d["s"][i],
-                a_c=float(d["a_c"][i]),
-                f_c=float(d["f_c"][i]),
-                phi_c=float(d["phi_c"][i]),
-                a_s=float(d["a_s"][i]),
-                f_s=float(d["f_s"][i]),
-                phi_s=float(d["phi_s"][i]),
-                sigma=float(d["sigma"][i]),
-                csr_db=float(d["csr_db"][i]),
-                raw_si_snr_db=float(d["raw_si_snr_db"][i]),
+                seed=int(seeds[i]),
+                x=xs[i],
+                s=ss[i],
+                a_c=float(a_cs[i]),
+                f_c=float(f_cs[i]),
+                phi_c=float(phi_cs[i]),
+                a_s=float(a_ss[i]),
+                f_s=float(f_ss[i]),
+                phi_s=float(phi_ss[i]),
+                sigma=float(sigmas[i]),
+                csr_db=float(csr_dbs[i]),
+                raw_si_snr_db=float(raw_dbs[i]),
             )
         )
     return out
