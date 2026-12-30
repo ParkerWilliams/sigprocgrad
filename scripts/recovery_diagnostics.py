@@ -1634,7 +1634,7 @@ def run_learned_z_walk(
     steps: int = 400,
     lr: float = 0.03,
     cosine_decay_from: int = 200,
-    verify_steps: tuple[int, ...] = (0, 60, 120, 200, 300, 399),
+    verify_steps: tuple[int, ...] = (0, 60, 200, 399),
     seeds: tuple[int, ...] = (0, 1, 2),
 ) -> dict:
     """Instrument-rich learned-z walk measuring BOTH probe/diffexec AND literal-decoded execution."""
@@ -2027,9 +2027,11 @@ def run_part_c(n_episodes: int = 20, force: bool = False) -> dict:
             ("easy_1node_on_family_bm", dict(episodes=easy_eps, oracle=easy_oracle, n_nodes=1, fixed_families=(bm,), init_mode="on_family_broad", warmup_steps=0, seeds=(0, 1, 2))),
             ("arm3_b4_fixed_bm_neutral_jitter", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=(bm, bm), init_mode="neutral_jitter", warmup_steps=0, seeds=(0, 1, 2))),
             ("arm3_b4_fixed_bm_on_family", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=(bm, bm), init_mode="on_family_broad", warmup_steps=0, seeds=(0, 1, 2))),
+            ("arm3_b4_fixed_bm_on_family_lr0.01", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=(bm, bm), init_mode="on_family_broad", warmup_steps=0, lr=0.01, seeds=(0, 1, 2))),
             ("arm3_b4_fixed_hp_bm_on_family", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=(hp, bm), init_mode="on_family_broad", warmup_steps=0, seeds=(0, 1, 2))),
             ("arm4_switch_warmup_neutral_exact", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="neutral", warmup_steps=60, seeds=(0,))),
             ("arm4_switch_warmup_neutral_jitter", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="neutral_jitter", warmup_steps=60, seeds=(0, 1, 2))),
+            ("arm4_switch_warmup_neutral_jitter_lr0.01", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="neutral_jitter", warmup_steps=60, lr=0.01, seeds=(0, 1, 2))),
             ("arm4_switch_hard_neutral_jitter", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="neutral_jitter", warmup_steps=0, seeds=(0, 1, 2))),
             ("arm4_switch_warmup_random", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="random", warmup_steps=60, seeds=(0, 1, 2))),
             ("arm4_switch_hard_random", dict(episodes=episodes, oracle=oracle, n_nodes=2, fixed_families=None, init_mode="random", warmup_steps=0, seeds=(0, 1, 2))),
@@ -2063,6 +2065,7 @@ def run_part_c(n_episodes: int = 20, force: bool = False) -> dict:
         ckpts = [
             ("ae_killed_10k", REPO_ROOT / "runs" / "_killed_ae_step10500" / "best.pt"),
             ("ab_noDisp_vic0.1_1.2k", REPO_ROOT / "runs" / "ab_noDisp_vic0.1" / "final.pt"),
+            ("ae_traj_noDisp_1.5k", REPO_ROOT / "runs" / "ae_traj" / "final.pt"),
             ("ab_disp0.25_vic1.0_1.2k", REPO_ROOT / "runs" / "ab_disp0.25_vic1.0" / "final.pt"),
             ("ab_disp_vic0.1_1.2k", REPO_ROOT / "runs" / "ab_disp_vic0.1" / "final.pt"),
         ]
