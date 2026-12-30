@@ -67,6 +67,22 @@ Compact committed summary tables live in:
 
 ---
 
+## 3b. Reproducing the Numerical Precision Diagnostic (Resume-Safe, CPU-only)
+
+Tests whether unchanged encoder latents (`runs/ae/best.pt` and `runs/ae_traj/final.pt`) preserve `~0.003` normalized `band_mask` parameter precision via grouped-neighborhood regression (`10×4×4` cells, `L∞ ≥ 0.015` guard), static B3 functional reconstruction (`walk-dev` 0–19), and separate passive OOD walk-trajectory readout comparison. Runtime on 2 vCPUs: ~`25 min` (caches latents, greedy decodes, and per-checkpoint JSON under `runs/precision_diag/`).
+
+```bash
+.venv/bin/python scripts/precision_diagnostic.py
+```
+
+Outputs:
+- `reports/precision_diagnostic.md`
+- `reports/data/precision_diagnostic_summary.json`
+- `reports/precision_diagnostic_manifest.json`
+- `runs/precision_diag/run.log` (gitignored durable log)
+
+---
+
 ## 4. Resume-Safe Autoencoder Training (`carrier/train_ae.py`)
 
 `carrier/train_ae.py` now writes atomic checkpoints (`*.tmp` + `fsync` + `os.replace`) and supports exact `--resume` (restoring `encoder`, `probes`, `predictor`, `decoder`, `ema`, `AdamW` state, cosine LR step, `sigma_lat`/`median_nn`/`median_inter`, `best_top1`, `history`, and Python/NumPy/Batcher/Torch CPU+CUDA RNG states, with config-mismatch validation):

@@ -1,0 +1,40 @@
+{
+  "run_id": "sigprocgrad-precision-diag-2026-12-30",
+  "generated_utc": "2026-12-30T23:02:00Z",
+  "compute_budget": "CPU-only ($0 API / $0 GPU)",
+  "wall_seconds": 1499.4626400470734,
+  "herdr": {
+    "host": "herdr-do",
+    "terminal": "t17",
+    "space": "sigprocgrad / recovery-sprint"
+  },
+  "env": {
+    "os": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "torch": "2.16.0+cpu",
+    "cuda_available": false,
+    "numpy": "2.6.0"
+  },
+  "git_base_commit": "cbc6393",
+  "git_branch": "main",
+  "checkpoints": {
+    "ae_main_10k": {
+      "path": "runs/ae/best.pt",
+      "sha256_12": "6083470fa713",
+      "step": 9999
+    },
+    "ae_traj_noDisp_1.5k": {
+      "path": "runs/ae_traj/final.pt",
+      "sha256_12": "2fea16149417",
+      "step": 1499
+    }
+  },
+  "frozen_test_set_status": "UNTOUCHED (runs/episodes/test.npz never opened or evaluated)",
+  "command": ".venv/bin/python scripts/precision_diagnostic.py",
+  "artifacts": {
+    "script": "scripts/precision_diagnostic.py",
+    "summary_json": "reports/data/precision_diagnostic_summary.json",
+    "report": "reports/precision_diagnostic.md",
+    "durable_log_gitignored": "runs/precision_diag/run.log"
+  }
+}
