@@ -129,3 +129,110 @@ def test_train_resume_equivalence(tmp_path: Path):
             resume_path=out_res / "resume.pt",
             amp=False,
         )
+
+
+def test_train_slot_weight_and_smooth_l1_resume(tmp_path: Path):
+    """Verify slot_weight + smooth_l1 + save_milestones train cleanly and resume bit-identically."""
+    corpus_dir = tmp_path / "mini_corpus_sl1"
+    cfg = AECfg(
+        n_programs=96,
+        split=(64, 16, 16),
+        n_edits=64,
+        d_model=32,
+        n_heads=2,
+        enc_layers=1,
+        dec_layers=1,
+        d_z=16,
+        n_prefix=2,
+        probe_hidden=32,
+        pred_hidden=32,
+        steps=10,
+        batch_programs=8,
+        batch_edits=8,
+        sigma_lat_warmup_steps=4,
+        sigma_lat_recalib_every=4,
+        sigma_lat_sample=32,
+    )
+    build_corpus(corpus_dir, cfg=cfg, scale=1.0, verbose=False)
+
+    out_a = tmp_path / "sl1_full"
+    ba = train(
+        corpus_dir=corpus_dir,
+        out_dir=out_a,
+        cfg=cfg,
+        steps=10,
+        batch_programs=8,
+        batch_edits=8,
+        device="cpu",
+        seed=3,
+        log_every=5,
+        eval_every=5,
+        save_every=5,
+        save_milestones=(5,),
+        slot_weight=5.0,
+        slot_loss="smooth_l1",
+        slot_huber_beta=0.005,
+        amp=False,
+    )
+    assert (out_a / "step_00005.pt").exists()
+    assert ba.meta["slot_weight"] == 5.0
+    assert ba.meta["slot_loss"] == "smooth_l1"
+
+    out_b = tmp_path / "sl1_resumed"
+    train(
+        corpus_dir=corpus_dir,
+        out_dir=out_b,
+        cfg=cfg,
+        steps=10,
+        batch_programs=8,
+        batch_edits=8,
+        device="cpu",
+        seed=3,
+        log_every=5,
+        eval_every=5,
+        save_every=5,
+        save_milestones=(5,),
+        slot_weight=5.0,
+        slot_loss="smooth_l1",
+        slot_huber_beta=0.005,
+        stop_after_step=5,
+        amp=False,
+    )
+    bb = train(
+        corpus_dir=corpus_dir,
+        out_dir=out_b,
+        cfg=cfg,
+        steps=10,
+        batch_programs=8,
+        batch_edits=8,
+        device="cpu",
+        seed=3,
+        log_every=5,
+        eval_every=5,
+        save_every=5,
+        save_milestones=(5,),
+        slot_weight=5.0,
+        slot_loss="smooth_l1",
+        slot_huber_beta=0.005,
+        resume_path=out_b / "resume.pt",
+        amp=False,
+    )
+    for name in ("encoder", "probes", "predictor", "decoder"):
+        for k, v in ba.modules()[name].state_dict().items():
+            assert torch.equal(v, bb.modules()[name].state_dict()[k])
+
+    with pytest.raises(ValueError, match="resume config mismatch"):
+        train(
+            corpus_dir=corpus_dir,
+            out_dir=out_b,
+            cfg=cfg,
+            steps=10,
+            batch_programs=8,
+            batch_edits=8,
+            device="cpu",
+            seed=3,
+            slot_weight=40.0,
+            slot_loss="mse",
+            resume_path=out_b / "resume.pt",
+            amp=False,
+        )

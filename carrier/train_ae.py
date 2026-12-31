@@ -213,9 +213,17 @@ class Batcher:
 
 
 def probe_loss(
-    probes: ProbeHeads, z: torch.Tensor, fid: torch.Tensor, slots: torch.Tensor, mask: torch.Tensor
+    probes: ProbeHeads,
+    z: torch.Tensor,
+    fid: torch.Tensor,
+    slots: torch.Tensor,
+    mask: torch.Tensor,
+    *,
+    slot_weight: float = 1.0,
+    slot_loss: str = "mse",
+    slot_huber_beta: float = 0.005,
 ) -> tuple[torch.Tensor, dict]:
-    """Family CE + masked slot MSE on the true family's row (spec 5.4).
+    """Family CE + weighted masked slot loss on the true family's row (spec 5.4).
 
     Only the true family's slot row is supervised: for a program of family f there
     is no ground truth for what its slots "would be" in family g. The other rows
@@ -228,10 +236,23 @@ def probe_loss(
     picked = torch.gather(
         all_slots, 1, fid.view(-1, 1, 1).expand(-1, 1, all_slots.shape[-1])
     ).squeeze(1)
+    denom = mask.sum().clamp_min(1)
     se = ((picked - slots) ** 2) * mask
-    mse = se.sum() / mask.sum().clamp_min(1)
+    mse = se.sum() / denom
+    if slot_loss == "mse":
+        s_loss = mse
+    elif slot_loss == "smooth_l1":
+        sl1 = F.smooth_l1_loss(picked, slots, beta=slot_huber_beta, reduction="none") * mask
+        s_loss = sl1.sum() / denom
+    else:
+        raise ValueError(f"unknown slot_loss {slot_loss!r} (expected 'mse' or 'smooth_l1')")
     acc = (logits.argmax(dim=-1) == fid).float().mean()
-    return ce + mse, {"probe_ce": ce.item(), "probe_mse": mse.item(), "probe_acc": acc.item()}
+    return ce + float(slot_weight) * s_loss, {
+        "probe_ce": ce.item(),
+        "probe_mse": mse.item(),
+        "probe_slot_loss": s_loss.item(),
+        "probe_acc": acc.item(),
+    }
 
 
 def vic_loss(z: torch.Tensor, cfg: AECfg = AE) -> tuple[torch.Tensor, dict]:
@@ -351,8 +372,12 @@ def train(
     amp: bool = True,
     lambda_vic: float | None = None,
     w_displacement: float = 0.5,
+    slot_weight: float = 1.0,
+    slot_loss: str = "mse",
+    slot_huber_beta: float = 0.005,
     resume_path: Path | None = None,
     save_every: int | None = None,
+    save_milestones: tuple[int, ...] = (),
     stop_after_step: int | None = None,
 ) -> Bundle:
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -397,6 +422,9 @@ def train(
         "lambda_edit": lambda_edit,
         "lambda_vic": lam_vic,
         "w_displacement": w_displacement,
+        "slot_weight": float(slot_weight),
+        "slot_loss": str(slot_loss),
+        "slot_huber_beta": float(slot_huber_beta),
         "seed": seed,
         "amp": use_amp,
         "warmup_steps": warmup_steps,
@@ -407,7 +435,18 @@ def train(
     if resume_path is not None:
         ckpt = torch.load(Path(resume_path), map_location=device, weights_only=False)
         saved_cfg = ckpt.get("train_cfg", {})
-        for key in ("steps", "batch_programs", "batch_edits", "pointwise", "lambda_edit", "lambda_vic", "w_displacement"):
+        for key in (
+            "steps",
+            "batch_programs",
+            "batch_edits",
+            "pointwise",
+            "lambda_edit",
+            "lambda_vic",
+            "w_displacement",
+            "slot_weight",
+            "slot_loss",
+            "slot_huber_beta",
+        ):
             if key in saved_cfg and saved_cfg[key] != train_cfg_record[key]:
                 raise ValueError(
                     f"resume config mismatch on {key!r}: checkpoint has {saved_cfg[key]!r}, "
@@ -486,10 +525,24 @@ def train(
         # probes on clean and noisy z: the walk queries them off-manifold, so they
         # are trained in the tube (spec 5.4)
         l_probe_clean, stats_clean = probe_loss(
-            bundle.probes, z, prog["fid"], prog["slots"], prog["mask"]
+            bundle.probes,
+            z,
+            prog["fid"],
+            prog["slots"],
+            prog["mask"],
+            slot_weight=slot_weight,
+            slot_loss=slot_loss,
+            slot_huber_beta=slot_huber_beta,
         )
         l_probe_noisy, stats_noisy = probe_loss(
-            bundle.probes, z_noisy, prog["fid"], prog["slots"], prog["mask"]
+            bundle.probes,
+            z_noisy,
+            prog["fid"],
+            prog["slots"],
+            prog["mask"],
+            slot_weight=slot_weight,
+            slot_loss=slot_loss,
+            slot_huber_beta=slot_huber_beta,
         )
         l_probe = 0.5 * (l_probe_clean + l_probe_noisy)
 
@@ -544,9 +597,11 @@ def train(
                 flush=True,
             )
 
+        ev_step = None
         if (step + 1) % eval_every == 0 or step == steps - 1:
             ev = quick_eval(bundle, batcher)
             ev["step"] = step
+            ev_step = ev
             history.append(ev)
             print(f"  eval  {json.dumps({k: round(v, 5) for k, v in ev.items()})}", flush=True)
             if ev["val_edit_top1"] >= best_top1:
@@ -556,6 +611,22 @@ def train(
 
         if (step + 1) % save_every == 0 or (stop_after_step is not None and (step + 1) >= stop_after_step):
             _save_resume(step + 1)
+
+        if (step + 1) in save_milestones:
+            ev_m = ev_step if ev_step is not None else quick_eval(bundle, batcher)
+            bundle.meta = {
+                "step": step,
+                "pointwise": pointwise,
+                "lambda_edit": lambda_edit,
+                "lambda_vic": lam_vic,
+                "w_displacement": w_displacement,
+                "slot_weight": float(slot_weight),
+                "slot_loss": str(slot_loss),
+                "slot_huber_beta": float(slot_huber_beta),
+                "wall_seconds": prior_wall + (time.time() - t0),
+                **ev_m,
+            }
+            bundle.save(out_dir / f"step_{step + 1:05d}.pt")
 
         if stop_after_step is not None and (step + 1) >= stop_after_step:
             interrupted = True
@@ -575,6 +646,9 @@ def train(
         "lambda_edit": lambda_edit,
         "lambda_vic": lam_vic,
         "w_displacement": w_displacement,
+        "slot_weight": float(slot_weight),
+        "slot_loss": str(slot_loss),
+        "slot_huber_beta": float(slot_huber_beta),
         "wall_seconds": prior_wall + (time.time() - t0),
         "device": device,
         "amp": use_amp,
@@ -636,6 +710,10 @@ def main() -> None:
     ap.add_argument("--no-amp", action="store_true")
     ap.add_argument("--lambda-vic", type=float, default=None)
     ap.add_argument("--w-disp", type=float, default=0.5)
+    ap.add_argument("--slot-weight", type=float, default=1.0, help="multiplier on probe slot loss only")
+    ap.add_argument("--slot-loss", choices=("mse", "smooth_l1"), default="mse", help="slot regression loss type")
+    ap.add_argument("--slot-huber-beta", type=float, default=0.005, help="beta for smooth_l1 slot loss")
+    ap.add_argument("--save-milestones", type=int, nargs="*", default=[], help="save step_NNNNN.pt at these 1-indexed steps")
     ap.add_argument("--resume", type=Path, default=None, help="resume training from an atomic resume.pt checkpoint")
     ap.add_argument("--save-every", type=int, default=None, help="checkpoint resume.pt every N steps (default: eval_every)")
     args = ap.parse_args()
@@ -656,8 +734,12 @@ def main() -> None:
             amp=not args.no_amp,
             lambda_vic=args.lambda_vic,
             w_displacement=args.w_disp,
+            slot_weight=args.slot_weight,
+            slot_loss=args.slot_loss,
+            slot_huber_beta=args.slot_huber_beta,
             resume_path=args.resume,
             save_every=args.save_every,
+            save_milestones=tuple(args.save_milestones),
         )
     else:
         out = args.out or Path("runs/ae" + ("_pointwise" if args.pointwise else ""))
@@ -673,8 +755,12 @@ def main() -> None:
             amp=not args.no_amp,
             lambda_vic=args.lambda_vic,
             w_displacement=args.w_disp,
+            slot_weight=args.slot_weight,
+            slot_loss=args.slot_loss,
+            slot_huber_beta=args.slot_huber_beta,
             resume_path=args.resume,
             save_every=args.save_every,
+            save_milestones=tuple(args.save_milestones),
         )
     plot_history(out / "history.json", Path("runs/figures") / f"{out.name}_curves.png")
     print(json.dumps(bundle.meta, indent=2))
