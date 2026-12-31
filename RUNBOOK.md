@@ -83,6 +83,28 @@ Outputs:
 
 ---
 
+## 3c. Reproducing the Encoder Numerical Supervision Isolation Study (Resume-Safe, CPU-only)
+
+Part A measures per-loss shared-encoder gradients (`slot_mse`, `fam_ce`, `edit`, `vic`, `rec`) across ordinary and `band_mask`-enriched batches on `runs/ae/best.pt` and `runs/ae_traj/final.pt` (~`9.4 min` CPU). Part B & C run matched 225-step continuations (`w_slot = 1.0` control vs. `w_slot = 40.0` intervention, strictly excluding `band_mask` val cells + `L∞ = 0.015` guard band from both programs and edits; ~`32.5 min` CPU) and evaluate held-out precision, static B3 functional reconstruction, edit geometry, and all-8-family coverage across `orig`, `control`, and `intervention` (~`25.2 min` CPU):
+
+```bash
+# Part A: Shared-encoder gradient audit
+.venv/bin/python scripts/encoder_supervision_part_a.py --n-batches 8 --batch-size 16
+
+# Part B & C: Matched continuation (w_slot=40 chosen from Part A) + full representation eval
+.venv/bin/python scripts/encoder_supervision_part_bc.py \
+    --slot-weight 40.0 --steps 225 --batch-size 12 --lr 1.5e-4
+```
+
+Outputs:
+- `reports/encoder_supervision_diagnostic.md`
+- `reports/data/encoder_supervision_part_a.json`
+- `reports/data/encoder_supervision_part_bc.json`
+- `reports/encoder_supervision_manifest.json`
+- `runs/enc_sup_diag/{ckpt_control.pt,ckpt_intervention.pt,run.log}` (gitignored)
+
+---
+
 ## 4. Resume-Safe Autoencoder Training (`carrier/train_ae.py`)
 
 `carrier/train_ae.py` now writes atomic checkpoints (`*.tmp` + `fsync` + `os.replace`) and supports exact `--resume` (restoring `encoder`, `probes`, `predictor`, `decoder`, `ema`, `AdamW` state, cosine LR step, `sigma_lat`/`median_nn`/`median_inter`, `best_top1`, `history`, and Python/NumPy/Batcher/Torch CPU+CUDA RNG states, with config-mismatch validation):

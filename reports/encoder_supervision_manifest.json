@@ -1,0 +1,54 @@
+{
+  "run_id": "sigprocgrad-enc-supervision-2026-12-31",
+  "generated_utc": "2026-12-31T02:13:21Z",
+  "compute_budget": "CPU-only ($0 API / $0 GPU)",
+  "wall_seconds_part_a": 564.8213891983032,
+  "wall_seconds_part_b": 1951.9089260101318,
+  "wall_seconds_part_c": 1512.6510210037231,
+  "total_wall_seconds": 4029.381336212158,
+  "herdr": {
+    "host": "herdr-do",
+    "terminal": "t17",
+    "space": "sigprocgrad / recovery-sprint"
+  },
+  "env": {
+    "os": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "torch": "2.16.0+cpu",
+    "cuda_available": false,
+    "numpy": "2.6.0"
+  },
+  "git_base_commit": "bb5cf49",
+  "git_branch": "main",
+  "checkpoints": {
+    "orig_ae_main_10k": {
+      "path": "runs/ae/best.pt",
+      "sha256_12": "6083470fa713"
+    },
+    "ae_traj_noDisp_1.5k_part_a_only": {
+      "path": "runs/ae_traj/final.pt",
+      "sha256_12": "2fea16149417"
+    },
+    "control": {
+      "path": "runs/enc_sup_diag/ckpt_control.pt",
+      "sha256_12": "a1d62d24ed90"
+    },
+    "intervention": {
+      "path": "runs/enc_sup_diag/ckpt_intervention.pt",
+      "sha256_12": "a90b84d5f9d6"
+    }
+  },
+  "frozen_test_set_status": "UNTOUCHED (runs/episodes/test.npz never opened or evaluated)",
+  "commands": [
+    ".venv/bin/python scripts/encoder_supervision_part_a.py --n-batches 8 --batch-size 16",
+    ".venv/bin/python scripts/encoder_supervision_part_bc.py --slot-weight 40.0 --steps 225 --batch-size 12 --lr 0.00015"
+  ],
+  "artifacts": {
+    "script_part_a": "scripts/encoder_supervision_part_a.py",
+    "script_part_bc": "scripts/encoder_supervision_part_bc.py",
+    "data_part_a": "reports/data/encoder_supervision_part_a.json",
+    "data_part_bc": "reports/data/encoder_supervision_part_bc.json",
+    "report": "reports/encoder_supervision_diagnostic.md",
+    "durable_log_gitignored": "runs/enc_sup_diag/run.log"
+  }
+}
