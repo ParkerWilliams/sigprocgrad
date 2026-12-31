@@ -4,6 +4,7 @@ Differentiable execution of latent-coded DSP programs (`carrier` two-node compos
 
 ## Reports
 
+- [**How many episodes can two filters solve?**](reports/filter_limits.md) — A repeated 4 Hz mask reaches 196 of 200 development episodes. A numerical bound across all eight families explains the four misses. Lowering only the minimum gain solves all four in a separate diagnostic.
 - [**Differentiate the choice of a program**](reports/dictionary_search.md) — Seven gradient-guided choices reached the 3 dB goal on 192 of 200 development episodes. A search over every possible pair confirmed that these are all the attainable successes in this library. Includes a [two-waveform example](reports/dictionary_search.md#try-it-on-a-development-signal) that returns executable source.
 - [**A frequency neither program prints**](reports/copied_widths.md) — On 200 development episodes, the best pair from 1,458 unchanged programs reached the 3 dB goal 63 times. Copying one existing bandwidth into each of two masks reached it 176 times. Includes replayable source and an exhaustive repetition control.
 - [**What if both nodes run the same code?**](reports/repeated_source.md) — On 20 development episodes, repeating a single mask met the 3 dB goal every time. The report tests when different programs help and how to use a gradient to rank executable edits.
