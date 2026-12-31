@@ -1,10 +1,9 @@
 # SIGPROCGRAD / CARRIER — Recovery State (`STATE.md`)
 
-**Date:** 2026-12-30  
-**Base commit (prior to recovery):** `af43972` (`main`)  
-**Recovery branch:** `recovery/two-node-diagnostics` (also merged to `main` per user instruction)  
-**Host:** `herdr-do` (2 vCPU, 3.8 GB RAM + 4 GB swap, CPU-only; `$0 API / $0 GPU` spent)  
-**Frozen test set (`runs/episodes/test.npz`):** **UNTOUCHED** (existence and file size verified only; zero episodes opened or evaluated).
+**Date:** 2026-12-31  
+**Base commit (prior to recovery):** `af43972` (`main`) · **Latest GPU study code commit:** `9488f6c` (`main`)  
+**Coordinator host:** `herdr-do` (2 vCPU, 3.8 GB RAM + 4 GB swap) · **Ephemeral GPU via `herdr-gpu`:** `1× NVIDIA L40S` (`$3.51` cumulative GPU spend across `smoke-v1/v2/v3` + `sigprocgrad-gpu-encsup-v1`, all pods `TERMINATED`)  
+**Frozen test set (`runs/episodes/test.npz`):** **UNTOUCHED** (`5d421499961e`, `25,072,005` bytes; existence/hash verified only; zero episodes opened or evaluated).
 
 ---
 
@@ -35,6 +34,17 @@ Every `.pt` file in `runs/` was inspected via `torch.load(..., map_location="cpu
 *\*Inferred from `runs/train_main.log` / `notes/decisions.md` D13 (not recorded in `best.pt` meta dict). †Measured in Part B.*  
 *Additional smoke/timing checkpoints present: `ae_smoke/{best,final}.pt` (step 59), `ae_timing/{best,final}.pt` (step 119), `ae_traj2/{best,final}.pt` (step 1199, `w_disp=0.5`), plus matching `best.pt` siblings.*
 
+### New GPU Study Checkpoints (`runs/gpu_encsup_v1/checkpoints/`, gitignored; SHA-256 verified from RunPod `hy97ordd73load`)
+
+| Checkpoint | SHA256 (12) | Step | `slot_loss` (`w_slot`) | `sigma_lat` | `med_inter` | `val_rank` | `val_slot_mse` | `val_edit_dir` | `val_top1` | Static B3 `probe` | `all-18 min R²` |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `arm1_mse_w40_step5000.pt` | `223eca582d38` | 4,999 | `mse` (`40.0`) | 0.1438 | 5.390 | 15.16 | 0.00056 | 0.742 | 0.443 | `+30.56 dB` | `0.9877` |
+| `arm1_mse_w40_final.pt` | `09684013de37` | **9,999** | `mse` (`40.0`) | **0.1295** | **5.156** | **16.04** | **0.00052** | **0.739** | **0.471** | `+24.82 dB` | **`0.9943`** |
+| `arm2_sl1_w5_step5000.pt` | `198b66a244ad` | 4,999 | `smooth_l1(5e-3)` (`5.0`) | 0.0794 | 5.080 | 11.04 | 0.00589* | 0.705 | 0.385 | `+9.77 dB` | `-0.0270` (`n_harm`) |
+| `arm2_sl1_w5_final.pt` | `adc8be49a16b` | **9,999** | `smooth_l1(5e-3)` (`5.0`) | **0.0905** | **4.865** | **11.90** | 0.00544* | **0.709** | **0.401** | **`+5.01 dB`** | `0.0004` (`n_harm`) |
+
+*\*Dominated by single collapsed slot `comb_notch.n_harm`; all other 17 slots on `arm2_sl1_w5_final` sit at `R² = 0.927–0.999`.*
+
 ### Reconciliation vs August Handoff (`notes/handoff.md`)
 1. **No newer local training runs exist** beyond `runs/train_main.log` (stopped at step 12,800 on 2026-08-03) and a 100-step aborted start in `runs/train_main_disp0.25.log`.
 2. **Important correction to handoff:** `runs/ae/best.pt` is actually from **step 9,999** (not step 12,000), because `val_edit_top1` peaked at `0.326` at step 9,999 and dipped to `0.295` at step 11,999; the run was stopped at step 12,800 before saving `final.pt`.
@@ -47,9 +57,9 @@ Every `.pt` file in `runs/` was inspected via `torch.load(..., map_location="cpu
 
 | Milestone / Subsystem | Status | Key Evidence |
 |---|---|---|
-| **M0** (Signals, SI-SNR, Oracle) | **PASS** (verified) | `120/120` pytest passing; oracle matches frozen cache to `3.9e-14 dB`. |
+| **M0** (Signals, SI-SNR, Oracle) | **PASS** (verified) | `121/121` pytest passing; oracle matches frozen cache to `3.9e-14 dB`. |
 | **M1** (Grammar, Render, Executors, Attenuation Budget) | **PASS** (verified) | Parity `9.53e-15` rel; seam FD p95 `6.44e-6` (node 1) & `3.17e-5` (node 2); B3 1-node `23.84 dB` vs 2-node `-1.38 dB` (20/20 solved); commutativity `7.11e-15 dB`. |
-| **M2** (Autoencoder) | **BLOCKED — GRADIENT STARVATION CONFIRMED & CAUSALLY ISOLATED** | **No checkpoint passes G2, G4, G5, G6, G7, G8.** (1) Frozen-latent precision diagnostic ([`reports/precision_diagnostic.md`](reports/precision_diagnostic.md), `$0`) showed neither linear nor small MLP regressors recover `~0.003` `f0` precision (`0.0185–0.0210` med, static B3 `+25–57 dB`). (2) Encoder supervision isolation ([`reports/encoder_supervision_diagnostic.md`](reports/encoder_supervision_diagnostic.md), `$0`) proved via direct autograd measurement that `slot_mse` supplies only **`0.4%` of `‖g_total‖²`** on both `ae_main_10k` (`edit/slot = 39.2×`, `cos = -0.003`) and `ae_traj_noDisp_1.5k` (`vic/slot = 16.2×`), while `L_rec` sends exact `0.0`. Increasing ONLY `w_slot = 40.0` for 225 matched CPU steps (`B = 12`) causally beat matched `control` (`w_slot = 1.0`) across every precision and static B3 readout (`1D [61–161 Hz]` `mlp_1h f0`: `0.0399/0.0440 → 0.0214`, `probe_head bw/edge -41%/-43%`, static B3 `probe -12.1 dB`, `OLS -21.0 dB`, `mlp_1h f0 0.0136 = 7.73 Hz`, `p90 -21.8 dB`) **without** hurting edit geometry (`G6_bm 0.472 → 0.512`, `G5_bm 0.600 → 0.719`, `G10 0.529 → 0.554`, `fam_acc = 1.000`). Ready for capped GPU full-family training approval. |
+| **M2** (Autoencoder) | **INTERMEDIATE GREEN — ENCODER CAPACITY CONFIRMED; COMBINE LOSSES + DIGIT-WEIGHT DECODER NEXT** | Capped `1× L40S` study ([`reports/gpu_encoder_supervision_study.md`](reports/gpu_encoder_supervision_study.md), `$3.51` total) beat both pre-committed stop-and-pivot cutoffs (`f0 ≤ 0.008`, static B3 `≤ 6.0 dB`): **`arm2_sl1_w5 @ 10k`** reached **`+5.01 dB`** static B3 `probe_head` (`-48.2 dB` vs. `ae_main_10k`, `35% ≤ 3 dB`, `55% ≤ 6 dB`), `f0 = 0.0051` (`val600`) / `0.00424` (`heldout_idx`) / `0.00500` (`mlp_2h_128`), and **`arm1_mse_w40 @ 10k`** eliminated all 3 slot collapses (**all 18 slots `R² ≥ 0.9943` clean / `≥ 0.9849` noisy**). Both arms improved *all* edit geometry (`G6_all 0.641 → 0.744 / 0.716`, `G10 0.529 → 0.889 / 0.821`, `sigma_lat 0.0131 → 0.1295 / 0.0905`). Remaining gaps: (1) combine `40×MSE + 15×Smooth-L1(β=0.002)` for `20k` steps to unite zero-collapse with `f0 ≤ 0.003` / static B3 `≤ 3.0 dB`, and (2) add `10×` digit weighting to detached `L_rec` to close the `+21.8 dB` unweighted `TextDecoder` gap (`+26.79` vs. `+5.01 dB`). |
 | **M3** (Two-node Walk) | **ISOLATED — 3 SEPARATE MECHANISMS** | (1) **Direct/semantic controls PASS** (`-0.83 dB` direct, `+1.68 dB` R⁶⁴ switching with warmup) once `band_mask` avoids `tanh` saturation. (2) **Learned-`z` fixed-family probe gradient path PASSES** (`+0.67` to `+2.22 dB` in `probe_hard` when started on-family), **but `TextDecoder` adds a `+10–15 dB` decoder gap** (`12.6–17.0 dB` literal). (3) **Learned-`z` family switching FAILS** (`20.5–52.6 dB` in `ae_main`/`ae_killed`; `10.1 dB` in `ab_noDisp` probe) due to unsupervised off-family probe rows (D12), tiny `sigma_lat` jitter (`0.013`) causing `comb_notch+comb_notch` symmetry collapse, and `tanh` plateaus. |
 | **M4** (Test-set evaluation) | **NOT RUN (HELD)** | Frozen `test` set remains untouched pending fix & Decision Brief sign-off. |
 
@@ -63,5 +73,6 @@ Every `.pt` file in `runs/` was inspected via `torch.load(..., map_location="cpu
 4. **`scripts/recovery_diagnostics.py`:** Reproducible, resume-safe Part A / B / C diagnostic suite.
 5. **`scripts/precision_diagnostic.py`:** Reproducible, resume-safe CPU-only grouped-neighborhood regression, static B3 functional reconstruction, and separate passive OOD walk readout diagnostic (`reports/precision_diagnostic.md`).
 6. **`scripts/encoder_supervision_part_a.py` + `scripts/encoder_supervision_part_bc.py`:** Reproducible, resume-safe shared-encoder gradient audit (Part A) and matched `w_slot = 40` vs. `1.0` CPU continuation + held-out precision / static B3 / edit-geometry evaluation (Parts B & C; `reports/encoder_supervision_diagnostic.md`).
+7. **`carrier/train_ae.py` + `scripts/gpu_encoder_supervision_study.py`:** Added opt-in `--slot-weight`, `--slot-loss {mse,smooth_l1}`, `--slot-huber-beta`, and `--save-milestones` with bit-exact `--resume` test coverage (`121/121` pytest passing), plus the self-contained RunPod GPU study runner (`reports/gpu_encoder_supervision_study.md`).
 
-See [reports/encoder_supervision_diagnostic.md](reports/encoder_supervision_diagnostic.md) for the latest gradient-isolation & controlled-supervision study, [reports/precision_diagnostic.md](reports/precision_diagnostic.md) for the frozen-latent precision baseline, [reports/recovery.md](reports/recovery.md) for full Parts A–C recovery evidence, and [RUNBOOK.md](RUNBOOK.md) for exact reproduction commands.
+See [reports/gpu_encoder_supervision_study.md](reports/gpu_encoder_supervision_study.md) for the capped `1× L40S` Option A study, [reports/encoder_supervision_diagnostic.md](reports/encoder_supervision_diagnostic.md) for the CPU gradient-isolation study, [reports/precision_diagnostic.md](reports/precision_diagnostic.md) for the frozen-latent precision baseline, [reports/recovery.md](reports/recovery.md) for full Parts A–C recovery evidence, and [RUNBOOK.md](RUNBOOK.md) for exact reproduction commands.

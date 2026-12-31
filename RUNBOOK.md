@@ -26,7 +26,7 @@ On a GPU host (CUDA 12.8), standard `uv sync` continues to install the CUDA whee
 
 ## 2. Unit & Regression Tests (CPU, ~15s)
 
-Includes all 118 original M0/M1/walk tests plus KV-cache bit-exactness (`test_decoder_cache.py`) and interrupted-vs-uninterrupted atomic `--resume` equivalence (`test_train_resume.py`):
+Includes all 118 original M0/M1/walk tests plus KV-cache bit-exactness (`test_decoder_cache.py`) and interrupted-vs-uninterrupted atomic `--resume` equivalence including `--slot-weight` / `--slot-loss` / `--save-milestones` (`test_train_resume.py`, `121` total):
 
 ```bash
 .venv/bin/pytest -q
@@ -105,6 +105,39 @@ Outputs:
 
 ---
 
+## 3d. Reproducing the Capped GPU Option A Study (`herdr-gpu`, RunPod `1× NVIDIA L40S`)
+
+Trains both gradient-balanced arms from scratch (`10,000` steps, `B = 256`, `bf16`, `seed = 0`, milestones at `5k` & `10k`) and runs the full Part A / Part C evaluation suite on GPU (`~189 min`, `~$3.43` at `$1.09/hr`). Always estimate cost first and require explicit approval before launching:
+
+```bash
+# 1. Free preflight estimate
+herdr-gpu estimate --run-id sigprocgrad-gpu-encsup-v1 \
+    --gpu "NVIDIA L40S" --max-minutes 210 --budget-usd 4.50
+
+# 2. Launch only after explicit budget approval
+herdr-gpu launch \
+    --run-id sigprocgrad-gpu-encsup-v1 \
+    --project sigprocgrad \
+    --gpu "NVIDIA L40S" \
+    --image "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04" \
+    --max-minutes 210 \
+    --budget-usd 4.50 \
+    --approved-budget-usd 4.50 \
+    --approved-max-minutes 210 \
+    --approve \
+    --remote-artifact-dir /workspace/outputs \
+    --required-artifact summary.json \
+    --run-command 'set -euo pipefail; mkdir -p /workspace/outputs; cd /workspace; rm -rf repo; git clone --depth 1 https://github.com/ParkerWilliams/sigprocgrad.git repo; cd repo; python3 -c "import scipy" 2>/dev/null || pip install -q scipy; python3 -c "import matplotlib" 2>/dev/null || pip install -q matplotlib; python3 -c "import tqdm" 2>/dev/null || pip install -q tqdm; export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; python3 scripts/gpu_encoder_supervision_study.py --mode full --steps 10000 --batch 256 --seed 0 --out-dir /workspace/outputs'
+```
+
+Outputs:
+- `reports/gpu_encoder_supervision_study.md`
+- `reports/data/gpu_encoder_supervision_summary.json`
+- `reports/gpu_encoder_supervision_manifest.json`
+- `runs/gpu_encsup_v1/{checkpoints/*.pt,history_*.json,gpu_run.log,ARTIFACT_MANIFEST.json}` (gitignored; SHA-256 verified mirror in `/var/lib/herdr-gpu/artifacts/sigprocgrad-gpu-encsup-v1/`)
+
+---
+
 ## 4. Resume-Safe Autoencoder Training (`carrier/train_ae.py`)
 
 `carrier/train_ae.py` now writes atomic checkpoints (`*.tmp` + `fsync` + `os.replace`) and supports exact `--resume` (restoring `encoder`, `probes`, `predictor`, `decoder`, `ema`, `AdamW` state, cosine LR step, `sigma_lat`/`median_nn`/`median_inter`, `best_top1`, `history`, and Python/NumPy/Batcher/Torch CPU+CUDA RNG states, with config-mismatch validation):
@@ -119,8 +152,12 @@ python -m carrier.train_ae \
     --out runs/<run_name> \
     --steps <STEPS> \
     --save-every 2000 \
+    --save-milestones 5000 \
     --lambda-vic <LVIC> \
-    --w-disp <WDISP>
+    --w-disp <WDISP> \
+    --slot-loss <mse|smooth_l1> \
+    --slot-weight <WSLOT> \
+    --slot-huber-beta 0.005
 
 # Exact resume after interruption / preemption:
 python -m carrier.train_ae \

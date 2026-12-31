@@ -1,0 +1,140 @@
+{
+  "run_id": "sigprocgrad-gpu-encsup-v1",
+  "generated_utc": "2026-12-31T11:30:00Z",
+  "approved_budget_usd": 5.0,
+  "actual_spend_usd": {
+    "sigprocgrad-gpu-smoke-v1": 0.013,
+    "sigprocgrad-gpu-smoke-v2": 0.0245,
+    "sigprocgrad-gpu-smoke-v3": 0.0412,
+    "sigprocgrad-gpu-encsup-v1": 3.4293,
+    "total_gpu_estimate_usd": 3.508
+  },
+  "herdr_gpu": {
+    "manager_host": "herdr-do",
+    "pod_id": "hy97ordd73load",
+    "pod_name": "hg-herdrdo-sigprocgrad-gpu-encsup-v1",
+    "gpu": "1x NVIDIA L40S",
+    "cloud": "SECURE",
+    "hourly_gpu_rate_usd": 1.09,
+    "image": "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
+    "launch_started_at": "2026-12-31T08:01:04Z",
+    "workload_started_at": "2026-12-31T08:01:19Z",
+    "terminated_at": "2026-12-31T11:09:50Z",
+    "elapsed_minutes": 188.77,
+    "state": "TERMINATED",
+    "workload_exit_code": 0,
+    "artifact_status": "verified",
+    "artifact_file_count": 10,
+    "artifact_bytes": 138057597,
+    "artifact_manifest_sha256": "fcd35c39615f8ed23b2097b6abce9427dad940b331882444fd76d34f52178e35",
+    "local_artifact_dir": "/var/lib/herdr-gpu/artifacts/sigprocgrad-gpu-encsup-v1"
+  },
+  "remote_env": {
+    "gpu_name": "NVIDIA L40S",
+    "python": "3.11.10",
+    "torch": "2.4.1+cu124",
+    "cuda": "12.4",
+    "amp_bf16": true,
+    "peak_vram_mb": 18530.0,
+    "pytorch_cuda_alloc_conf": "expandable_segments:True"
+  },
+  "git_base_commit": "9488f6c",
+  "git_branch": "main",
+  "run_spec": {
+    "mode": "full",
+    "steps": 10000,
+    "milestone_step": 5000,
+    "batch": 256,
+    "seed": 0,
+    "w_disp": 0.5,
+    "lambda_edit": 1.0,
+    "lambda_vic": 0.1,
+    "arms": [
+      {
+        "name": "arm1_mse_w40",
+        "slot_loss": "mse",
+        "slot_weight": 40.0,
+        "slot_huber_beta": 0.005,
+        "train_wall_seconds": 4045.99,
+        "steps_per_sec": 2.472
+      },
+      {
+        "name": "arm2_sl1_w5",
+        "slot_loss": "smooth_l1",
+        "slot_weight": 5.0,
+        "slot_huber_beta": 0.005,
+        "train_wall_seconds": 4050.5,
+        "steps_per_sec": 2.469
+      }
+    ],
+    "total_workload_wall_seconds": 11244.23
+  },
+  "checkpoints": {
+    "baseline_ae_main_10k": {
+      "path": "runs/ae/best.pt",
+      "sha256": "6083470fa7131d6628b67e654d6f90d828fe7f8713cfe9d7bb4d1b7af01f3bb8",
+      "status": "preserved_untouched"
+    },
+    "arm1_mse_w40_step5000": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm1_mse_w40_step5000.pt",
+      "sha256": "223eca582d38426b996de1fa9e2fc83b47590bf5d279a2c9eedd285321ad5577",
+      "bytes": 34158094
+    },
+    "arm1_mse_w40_final": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm1_mse_w40_final.pt",
+      "sha256": "09684013de374ac031f7b629ceea9271b879236d849aec354a1719b6baba46a4",
+      "bytes": 34158158
+    },
+    "arm2_sl1_w5_step5000": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm2_sl1_w5_step5000.pt",
+      "sha256": "198b66a244ad31ae6e9965d59029e89265c4347a51828377820c7cdea0c05359",
+      "bytes": 34158094
+    },
+    "arm2_sl1_w5_final": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm2_sl1_w5_final.pt",
+      "sha256": "adc8be49a16bbd47d9bd38be6d14ddca9cdb6d239cb8d7048582f48e3bf542dc",
+      "bytes": 34158158
+    }
+  },
+  "frozen_test_set": {
+    "path": "runs/episodes/test.npz",
+    "sha256": "5d421499961e7c574ff33fde3e0dfdc773fa9e795924efb375fbb8c16ce0a5c9",
+    "bytes": 25072005,
+    "status": "UNTOUCHED (never opened or evaluated)"
+  },
+  "headline_metrics": {
+    "arm1_mse_w40_final": {
+      "val600_probe_f0_med": 0.00839,
+      "heldout_bm_f0_med": 0.00841,
+      "static_b3_probe_gap_db_med": 24.82,
+      "static_b3_decoder_gap_db_med": 22.29,
+      "all8_r2_clean_min": 0.99425,
+      "all8_r2_noisy_min": 0.98492,
+      "G6_all": 0.7439,
+      "G6_bm": 0.6237,
+      "G10_cos_dz_J": 0.8889,
+      "sigma_lat": 0.1295
+    },
+    "arm2_sl1_w5_final": {
+      "val600_probe_f0_med": 0.00512,
+      "val600_mlp2h_f0_med": 0.005,
+      "heldout_bm_f0_med": 0.00424,
+      "static_b3_probe_gap_db_med": 5.01,
+      "static_b3_probe_frac_le_3db": 0.35,
+      "static_b3_probe_frac_le_6db": 0.55,
+      "static_b3_decoder_gap_db_med": 26.79,
+      "all8_r2_clean_min": 0.00038,
+      "all8_r2_clean_min_excluding_comb_nharm": 0.9269,
+      "G6_all": 0.7157,
+      "G6_bm": 0.606,
+      "G10_cos_dz_J": 0.8206,
+      "sigma_lat": 0.09054
+    }
+  },
+  "artifacts": {
+    "script": "scripts/gpu_encoder_supervision_study.py",
+    "summary_data": "reports/data/gpu_encoder_supervision_summary.json",
+    "report": "reports/gpu_encoder_supervision_study.md",
+    "durable_log_gitignored": "runs/gpu_encsup_v1/gpu_run.log"
+  }
+}
