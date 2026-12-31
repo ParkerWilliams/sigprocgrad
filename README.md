@@ -4,6 +4,7 @@ Differentiable execution of latent-coded DSP programs (`carrier` two-node compos
 
 ## Reports
 
+- [**One frozen decoder, 101 exact programs**](reports/mirror_retarget.md) — Starting from one latent and specified numerical edits, greedy decoding reproduced all 101 programs byte for byte. An [input-only lookup](reports/mirror_retarget.md#try-the-input-only-lookup) passed 196 of 200 development episodes. Re-encoding the same strings recovered none exactly.
 - [**Make a frozen decoder print a requested frequency**](reports/mirror_prefix.md) — A gradient on the decoder’s next-byte scores raised single-request success from 20 to 171 of 200 episodes. The same starting vector for all requests reached 166. Includes a [trace of the digits changing](reports/figures/prefix_path.png) and [examples with and without the checkpoint](reports/mirror_prefix.md#try-a-request).
 - [**When two losing edits win together**](reports/mirror_edits.md) — A derivative for complete program changes reached 196 of 200 development episodes in 100 rounds. Adding individual derivatives kept two copies identical through all 80,000 checks. Includes a [PyTorch example](reports/mirror_edits.md#try-it-on-your-own-outputs), CPU timings and fresh-noise replays.
 - [**How many episodes can two filters solve?**](reports/filter_limits.md) — A repeated 4 Hz mask reaches 196 of 200 development episodes. A numerical bound across all eight families explains the four misses. Lowering only the minimum gain solves all four in a separate diagnostic.
