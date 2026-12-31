@@ -4,6 +4,7 @@ Differentiable execution of latent-coded DSP programs (`carrier` two-node compos
 
 ## Reports
 
+- [**Make a frozen decoder print a requested frequency**](reports/mirror_prefix.md) — A gradient on the decoder’s next-byte scores raised single-request success from 20 to 171 of 200 episodes. The same starting vector for all requests reached 166. Includes a [trace of the digits changing](reports/figures/prefix_path.png) and [examples with and without the checkpoint](reports/mirror_prefix.md#try-a-request).
 - [**When two losing edits win together**](reports/mirror_edits.md) — A derivative for complete program changes reached 196 of 200 development episodes in 100 rounds. Adding individual derivatives kept two copies identical through all 80,000 checks. Includes a [PyTorch example](reports/mirror_edits.md#try-it-on-your-own-outputs), CPU timings and fresh-noise replays.
 - [**How many episodes can two filters solve?**](reports/filter_limits.md) — A repeated 4 Hz mask reaches 196 of 200 development episodes. A numerical bound across all eight families explains the four misses. Lowering only the minimum gain solves all four in a separate diagnostic.
 - [**Differentiate the choice of a program**](reports/dictionary_search.md) — Seven gradient-guided choices reached the 3 dB goal on 192 of 200 development episodes. A search over every possible pair confirmed that these are all the attainable successes in this library. Includes a [two-waveform example](reports/dictionary_search.md#try-it-on-a-development-signal) that returns executable source.
