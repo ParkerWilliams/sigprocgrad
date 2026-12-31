@@ -1,0 +1,62 @@
+{
+  "run_id": "sigprocgrad-closed-loop-diag-2026-12-31",
+  "generated_utc": "2026-12-31T15:20:00Z",
+  "compute_budget": "CPU-only ($0 API / $0 GPU)",
+  "host": "herdr-do (2 vCPU, 3.8 GB RAM + 4 GB swap)",
+  "git_base_commit": "c01ac6e",
+  "git_branch": "main",
+  "wall_seconds": {
+    "stage1_train_banks": 1894.7,
+    "stage2_oracle_subs": 153.0,
+    "stage3_local_perturbations": 959.9,
+    "stage4_closed_loop_walks": 5487.0,
+    "stage5_plots": 5.0,
+    "total_approx_seconds": 8500.0
+  },
+  "checkpoints_evaluated": {
+    "ae_main_10k": {
+      "path": "runs/ae/best.pt",
+      "sha256_12": "6083470fa713",
+      "d_nn_train_global_median": 0.02471,
+      "d_nn_train_bm_median": 0.07981,
+      "sigma_lat": 0.0131
+    },
+    "arm1_mse_w40_final": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm1_mse_w40_final.pt",
+      "sha256_12": "09684013de37",
+      "d_nn_train_global_median": 0.26352,
+      "d_nn_train_bm_median": 0.44235,
+      "sigma_lat": 0.1295
+    },
+    "arm2_sl1_w5_final": {
+      "path": "runs/gpu_encsup_v1/checkpoints/arm2_sl1_w5_final.pt",
+      "sha256_12": "adc8be49a16b",
+      "d_nn_train_global_median": 0.18985,
+      "d_nn_train_bm_median": 0.41414,
+      "sigma_lat": 0.09054
+    }
+  },
+  "frozen_test_set": {
+    "path": "runs/episodes/test.npz",
+    "sha256": "5d421499961e7c574ff33fde3e0dfdc773fa9e795924efb375fbb8c16ce0a5c9",
+    "bytes": 25072005,
+    "status": "UNTOUCHED (never opened or evaluated)"
+  },
+  "commands": [
+    ".venv/bin/python scripts/closed_loop_diagnostic.py --stage oracle_subs",
+    ".venv/bin/python scripts/closed_loop_diagnostic.py --stage local_perturb",
+    ".venv/bin/python scripts/closed_loop_diagnostic.py --stage walks",
+    ".venv/bin/python scripts/closed_loop_diagnostic.py --stage plots"
+  ],
+  "artifacts": {
+    "script": "scripts/closed_loop_diagnostic.py",
+    "report": "reports/closed_loop_diagnostic.md",
+    "summary_data": "reports/data/closed_loop_diagnostic_summary.json",
+    "figures": [
+      "reports/figures/closed_loop_trajectories.png",
+      "reports/figures/closed_loop_per_episode_and_ood.png",
+      "reports/figures/local_perturbation_and_oracle_subs.png"
+    ],
+    "durable_log_gitignored": "runs/closed_loop_diag/run.log"
+  }
+}

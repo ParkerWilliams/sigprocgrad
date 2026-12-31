@@ -138,6 +138,23 @@ Outputs:
 
 ---
 
+## 3e. Reproducing the Closed-Loop Latent Optimization Diagnostic (Resume-Safe, CPU-only)
+
+Evaluates `runs/ae/best.pt`, `runs/gpu_encsup_v1/checkpoints/arm1_mse_w40_final.pt`, and `runs/gpu_encsup_v1/checkpoints/arm2_sl1_w5_final.pt` across 4,000-program training 1-NN banks, static B3 factorial oracle substitutions, paired `±0.001/±0.003/±0.01` local perturbations (source round-trip & latent Jacobian steps), and matched Arm 3/4/5 closed-loop two-node walks (`20` `walk-dev` episodes × `3` seeds, `400` steps) with full trajectory + OOD tracking (~`142 min` total on 2 vCPUs; every stage and walk arm cached atomically under `runs/closed_loop_diag/`):
+
+```bash
+.venv/bin/python scripts/closed_loop_diagnostic.py --stage all
+```
+
+Outputs:
+- `reports/closed_loop_diagnostic.md`
+- `reports/closed_loop_diagnostic_manifest.json`
+- `reports/data/closed_loop_diagnostic_summary.json`
+- `reports/figures/{closed_loop_trajectories.png,closed_loop_per_episode_and_ood.png,local_perturbation_and_oracle_subs.png}`
+- `runs/closed_loop_diag/{run.log,train_bank_*.npz,stage2_oracle_subs.json,stage3_local_perturbations.json,walk_*.json}` (gitignored)
+
+---
+
 ## 4. Resume-Safe Autoencoder Training (`carrier/train_ae.py`)
 
 `carrier/train_ae.py` now writes atomic checkpoints (`*.tmp` + `fsync` + `os.replace`) and supports exact `--resume` (restoring `encoder`, `probes`, `predictor`, `decoder`, `ema`, `AdamW` state, cosine LR step, `sigma_lat`/`median_nn`/`median_inter`, `best_top1`, `history`, and Python/NumPy/Batcher/Torch CPU+CUDA RNG states, with config-mismatch validation):
